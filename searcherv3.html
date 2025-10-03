@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Toronto Basketball Drop-Ins (16+)</title>
+</head>
+<body>
+  <h1>Toronto Basketball Drop-In Programs (16+)</h1>
+
+  <label>Drop-In Programs CSV: <input type="file" id="dropinCSV" accept=".csv"></label><br>
+  <label>Locations CSV: <input type="file" id="locationsCSV" accept=".csv"></label><br><br>
+
+  <!-- Filters -->
+  <label>Day of the Week:
+    <select id="dayFilter">
+      <option value="">All</option>
+      <option>Monday</option>
+      <option>Tuesday</option>
+      <option>Wednesday</option>
+      <option>Thursday</option>
+      <option>Friday</option>
+      <option>Saturday</option>
+      <option>Sunday</option>
+    </select>
+  </label>
+
+  <label>Start Time (HH:MM): <input type="time" id="startTimeFilter"></label>
+  <label>End Time (HH:MM): <input type="time" id="endTimeFilter"></label><br><br>
+
+  <label>Start Date: <input type="date" id="startDateFilter"></label>
+  <label>End Date: <input type="date" id="endDateFilter"></label><br><br>
+
+  <button id="applyFilters">Apply Filters</button>
+
+  <table border="1" id="results">
+    <thead>
+      <tr>
+        <th>Course Title</th>
+        <th>Age Min</th>
+        <th>Age Max</th>
+        <th>Date Range</th>
+        <th>Day of the Week</th>
+        <th>Start Time</th>
+        <th>End Time</th>
+        <th>Location</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    let locationsMap = {};
+    let dropInRows = []; // Store drop-in programs
+
+    // CSV parser that handles quoted commas
+    function parseCSV(text) {
+      const rows = [];
+      const lines = text.split(/\r?\n/);
+
+      for (let line of lines) {
+        if (!line.trim()) continue; // skip empty lines
+        const row = [];
+        let match;
+        const regex = /(?:,|\n|^)(?:"([^"]*(?:""[^"]*)*)"|([^",\n]*))/g;
+        while (match = regex.exec(',' + line)) {
+          row.push(match[1] ? match[1].replace(/""/g, '"') : match[2]);
+        }
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function padTime(num) {
+      return num.toString().padStart(2, '0');
+    }
+
+    function formatTime(hour, minute) {
+      return `${padTime(hour)}:${padTime(minute)}`;
+    }
+
+    function parseDate(dateStr) {
+      // Assumes format YYYY-MM-DD
+      return new Date(dateStr);
+    }
+
+    function renderTable() {
+      const tbody = document.querySelector('#results tbody');
+      tbody.innerHTML = '';
+
+      const dayFilter = document.getElementById('dayFilter').value;
+      const startFilter = document.getElementById('startTimeFilter').value;
+      const endFilter = document.getElementById('endTimeFilter').value;
+      const startDateFilter = document.getElementById('startDateFilter').value;
+      const endDateFilter = document.getElementById('endDateFilter').value;
+
+      for (let r of dropInRows) {
+        // Day filter
+        if (dayFilter && r.dayOfWeek !== dayFilter) continue;
+
+        // Time filter
+        if (startFilter && r.startTime < startFilter) continue;
+        if (endFilter && r.endTime > endFilter) continue;
+
+        // Date range filter
+        const programStart = parseDate(r.firstDate);
+        const programEnd = parseDate(r.lastDate);
+
+        if (startDateFilter) {
+          const filterStart = parseDate(startDateFilter);
+          if (programEnd < filterStart) continue; // program ends before filter start
+        }
+
+        if (endDateFilter) {
+          const filterEnd = parseDate(endDateFilter);
+          if (programStart > filterEnd) continue; // program starts after filter end
+        }
+
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td>${r.courseTitle}</td>
+          <td>${r.ageMin}</td>
+          <td>${r.ageMax}</td>
+          <td>${r.dateRange}</td>
+          <td>${r.dayOfWeek}</td>
+          <td>${r.startTime}</td>
+          <td>${r.endTime}</td>
+          <td>${r.location}</td>
+        `;
+        tbody.appendChild(row);
+      }
+    }
+
+    // Read Locations CSV
+    document.getElementById('locationsCSV').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const rows = parseCSV(e.target.result);
+        const headers = rows[0];
+
+        const locIdIndex = headers.indexOf('Location ID');
+        const locNameIndex = headers.indexOf('Location Name');
+
+        locationsMap = {};
+        for (let i = 1; i < rows.length; i++) {
+          const r = rows[i];
+          if (r[locIdIndex]) locationsMap[r[locIdIndex]] = r[locNameIndex];
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // Read Drop-In Programs CSV
+    document.getElementById('dropinCSV').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const rows = parseCSV(e.target.result);
+        const headers = rows[0];
+
+        const courseTitleIndex = headers.indexOf('Course Title');
+        const ageMinIndex = headers.indexOf('Age Min');
+        const ageMaxIndex = headers.indexOf('Age Max');
+        const dateRangeIndex = headers.indexOf('Date Range');
+        const dayIndex = headers.indexOf('DayOftheWeek');
+        const startHourIndex = headers.indexOf('Start Hour');
+        const startMinIndex = headers.indexOf('Start Minute');
+        const endHourIndex = headers.indexOf('End Hour');
+        const endMinIndex = headers.indexOf('End Min');
+        const locIdIndex = headers.indexOf('Location ID');
+        const firstDateIndex = headers.indexOf('First Date');
+        const lastDateIndex = headers.indexOf('Last Date');
+
+        dropInRows = [];
+
+        for (let i = 1; i < rows.length; i++) {
+          const r = rows[i];
+          const courseTitle = r[courseTitleIndex]?.toLowerCase();
+          const ageMax = parseInt(r[ageMaxIndex]);
+
+          // Skip unwanted programs
+          if (
+            !courseTitle.includes('basketball') ||
+            courseTitle.includes('basketball (girls)') ||
+            courseTitle.includes('basketball (women)') ||
+            courseTitle.includes('basketball: recreational (girls)') ||
+            courseTitle.includes('parasport: wheelchair basketball') ||
+            (ageMax && ageMax < 16)
+          ) continue;
+
+          const startTime = formatTime(r[startHourIndex], r[startMinIndex]);
+          const endTime = formatTime(r[endHourIndex], r[endMinIndex]);
+          const location = locationsMap[r[locIdIndex]] || 'Unknown Location';
+
+          dropInRows.push({
+            courseTitle: r[courseTitleIndex],
+            ageMin: r[ageMinIndex],
+            ageMax: r[ageMaxIndex],
+            dateRange: r[dateRangeIndex],
+            dayOfWeek: r[dayIndex],
+            startTime,
+            endTime,
+            location,
+            firstDate: r[firstDateIndex],
+            lastDate: r[lastDateIndex]
+          });
+        }
+
+        renderTable();
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('applyFilters').addEventListener('click', renderTable);
+  </script>
+</body>
+</html>
